@@ -1,48 +1,87 @@
-IoT Vital Signs & Temperature Monitoring System
+# IoT Health Monitoring System with Emergency Alerts
 
-This project involves designing an IoT system using a Raspberry Pi and ESP to monitor vital signs such as heart rate, oxygen levels, and temperature. It includes real-time data transmission, visualization, and emergency image capture capabilities.
+A wearable prototype that measures a patient's heart rate, blood oxygen and temperature and shows them on a live dashboard. If a reading looks wrong, a camera takes a photo of the patient and sends it to the dashboard.
 
-Features
+Team project for the Samsung Innovation Campus IoT program (2024).
 
-- Vital Signs & Temperature Monitoring: Monitors heart rate, oxygen percentage, and temperature.
-- Emergency & Manual Image Capture: Automatically captures images during emergencies (e.g., abnormal heart rate or oxygen levels) or manually via the Node-RED interface.
-- MQTT Communication: Transmits sensor data and images using MQTT (via HiveMQ) for real-time monitoring.
-- Node-RED Visualization: Displays real-time data on a Node-RED dashboard, including emergency and manually triggered images in base64 format.
+<img src="node_red/dashboard.png" width="300" alt="Dashboard with gauges for heart rate, oxygen and temperature, a photo of the patient and a Take Photo button">
 
-System Components
+## Why we built it
 
-- Raspberry Pi: Central hub for data collection and processing.
-- ESP: Connected to sensors for transmitting data to the Raspberry Pi.
-- Max302102 Heart Rate & Oxygen Sensor: Monitors heart rate and oxygen percentage.
-- DHT11 Temperature Sensor: Tracks body or environmental temperature.
-- PiCamera: Captures images during emergencies and manual triggers.
-- MQTT Broker (HiveMQ): Facilitates communication between the Raspberry Pi and Node-RED.
-- Node-RED: Visualizes real-time sensor data and captured images.
+During COVID-19, many high-risk patients needed to be watched without someone always in the room. We wanted a simple way for a doctor or a family member to check on a patient from another place.
 
-How It Works
+## How it works
 
-1. Data Collection: The Raspberry Pi collects heart rate, oxygen levels, and temperature data from the ESP-connected sensors.
-2. Emergency & Manual Image Capture: A PiCamera captures images when abnormal readings occur or when manually triggered via the Node-RED dashboard.
-3. Data Transmission: Sensor data and images are transmitted via MQTT to HiveMQ, which forwards the data to Node-RED.
-4. Visualization: Node-RED provides real-time visualization, displaying sensor data and captured images in base64 format. Users can also manually trigger image capture from the dashboard.
+```
+ Sensors             ESP32               HiveMQ             Raspberry Pi
+ MAX30102   ----->   reads and   ----->  MQTT     ----->    checks the readings,
+ LM35                publishes           broker   <-----    takes a photo
+ IMU                                       |
+                                           v
+                                       Node-RED
+                                       dashboard
+```
 
-Installation
+1. The **ESP32** reads the sensors and publishes the values over MQTT.
+2. The **Raspberry Pi** listens to them. If one is outside its normal range, it takes a photo and publishes it as base64.
+3. **Node-RED** shows the gauges and the photo. The **Take Photo** button asks for a photo at any time.
 
-1. Clone the repository:
-    ```
-    git clone https://github.com/laylo11/IoT-Health-Monitoring-System-with-Emergency-Alerts.git
-    cd IoT-Health-Monitoring-System-with-Emergency-Alerts
-    ```
-2. Install the required dependencies:
-    ```
-    sudo apt-get install node-red
-    pip install paho-mqtt
-    ```
-3. Configure the Raspberry Pi to connect to the HiveMQ MQTT broker and set up Node-RED for real-time data visualization.
+### When does it take a photo?
 
-Future Improvements
+| Reading | Photo if |
+|---|---|
+| Heart rate | below 60 or above 100 bpm |
+| Blood oxygen (SpO2) | below 95% |
+| Button on the dashboard | pressed |
 
-- Integration with cloud storage for long-term data logging.
-- Adding more health-related sensors for comprehensive monitoring.
-- Enhancing the alert system with SMS or email notifications during emergencies.
+### MQTT topics
 
+| Topic | From | To |
+|---|---|---|
+| `heart_rate`, `oxygen` | ESP32 | Raspberry Pi, Node-RED |
+| `temperature` | ESP32 | Node-RED |
+| `IMU_READINGS` | ESP32 | not used yet |
+| `take_shot` | Node-RED | Raspberry Pi |
+| `image/frame` | Raspberry Pi | Node-RED |
+
+![Node-RED flow](node_red/flow.png)
+
+## What's in this repository
+
+| Folder | What it is |
+|---|---|
+| [`esp32/health_monitor`](esp32/health_monitor) | sensor code for the ESP32 |
+| [`raspberry_pi`](raspberry_pi) | alerts and camera |
+| [`node_red`](node_red) | screenshots of the dashboard and its flow |
+| [`presentation_proposal`](presentation_proposal) | our presentation |
+| [`early_tests`](early_tests) | small scripts from while we were building it |
+
+## Run it
+
+You need an MQTT broker. We used the free plan of HiveMQ Cloud.
+
+**ESP32**
+1. In `esp32/health_monitor`, copy `secrets.example.h` to `secrets.h` and fill in your WiFi and MQTT details.
+2. In the Arduino IDE, install **PubSubClient** and **SparkFun MAX3010x**, then upload `health_monitor.ino`.
+
+**Raspberry Pi** (with the camera connected)
+```bash
+cd raspberry_pi
+cp config.example.py config.py    # then fill in your MQTT details
+pip install -r requirements.txt
+python camera_alerts.py
+```
+
+**Node-RED**
+Rebuild the flow from the screenshots in `node_red`, and connect it to the same broker.
+
+## Limits and next steps
+
+- This is a student prototype, not a medical device.
+- Fall detection isn't finished. The ESP32 sends a gyroscope value, while the check on the Raspberry Pi expects acceleration.
+- The LM35 needs to be calibrated before its temperature can be trusted.
+- The connection is encrypted, but the broker's certificate isn't checked yet.
+
+## Team
+
+Alaa Hamed, Helmy Ahmed, Abdulrahman Mohamed, Marwa Moniem, Abdelrahman Mahmoud and Yusuf Borham
